@@ -5,9 +5,9 @@ from django.contrib.auth.models import Group
 
 
 
-class UserSerializer(serializers.ModelSerializer):
+class AccountSerializer(serializers.ModelSerializer):
     class Meta:
-        model = User
+        model = Account
         fields = ['id',
                   'username',
                   'name',

@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
-from .viewsets import UserViewSet
+from .viewsets import AccountViewSet
 
 router = DefaultRouter()
-router.register(r'', UserViewSet)
+router.register(r'', AccountViewSet)
 
 urlpatterns = router.urls
