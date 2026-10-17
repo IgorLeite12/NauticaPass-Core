@@ -1,22 +1,37 @@
 from django.db import models
+from django.core.validators import MinValueValidator
+from core.models import BaseModel
 from vessel.models import Vessel
+from account.models import City
 
-class City(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+class Passage(BaseModel):
+    vessel = models.ForeignKey(
+        Vessel,
+        on_delete=models.PROTECT,
+        related_name="passages"
+    )
+    
+    origin = models.ForeignKey(
+        City,
+        on_delete=models.PROTECT,
+        related_name="origin_passage"
+    )
+    
+    destination = models.ForeignKey(
+        City,
+        on_delete=models.PROTECT,
+        related_name="destination_passage"
+    )
+    
+    value = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)]
+    )
 
     def __str__(self):
-        return self.name
-
-class Passage(models.Model):
-    id_vessel = models.ForeignKey(Vessel, on_delete=models.CASCADE, related_name='passages_as_vessel', null=True)
-    origin = models.ForeignKey(City, on_delete=models.CASCADE, related_name='passages_origin')
-    destination = models.ForeignKey(City, on_delete=models.CASCADE, related_name='passages_destination')
-    value = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
-    capacity = models.PositiveIntegerField(null=True, blank=True)
-    travel_date = models.DateField()
-    departure_time = models.TimeField(blank=True, null=True)
-    arrival_date = models.DateField()
-    arrival_time = models.TimeField(blank=True, null=True)
-
-    def __str__(self):
-        return f"{self.origin} → {self.destination} - {self.id_vessel}"
+        return (
+            f"{self.origin} → {self.destination} "
+            f"- Vessel: {self.vessel} "
+            f"- Price: R$ {self.value:.2f}"
+        )
