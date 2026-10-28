@@ -19,6 +19,7 @@ class Migration(migrations.Migration):
                 ('name_owner', models.CharField(blank=True, max_length=255)),
                 ('capacity', models.PositiveIntegerField(blank=True, null=True)),
                 ('navigation_type', models.CharField(blank=True, choices=[('barco', 'Barco'), ('ajato', 'Ajato'), ('balsa', 'Balsa'), ('ferry_boat', 'Ferry boat')], max_length=50)),
+                ('owner', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='vessels', to=settings.AUTH_USER_MODEL)),
             ],
         ),
     ]
