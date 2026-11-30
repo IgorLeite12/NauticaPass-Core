@@ -25,6 +25,7 @@ class Account(AbstractUser, BaseModel):
         max_length=20,
         blank=True,
         null=True,
+        unique=True,
         error_messages={
             'unique': messages.PHONE_IN_USING
         }
