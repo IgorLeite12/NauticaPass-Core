@@ -1,4 +1,5 @@
 from rest_framework import permissions
+from account.models import Account
 
 
 class IsOwnerOrReadOnly(permissions.BasePermission):
@@ -19,7 +20,6 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
 
         # For Account model itself, check if the object is the requesting user
         # This allows users to update their own account data
-        from account.models import Account
         if isinstance(obj, Account):
             return obj == request.user
 
