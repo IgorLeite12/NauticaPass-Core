@@ -17,6 +17,12 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             return True
 
+        # For Account model itself, check if the object is the requesting user
+        # This allows users to update their own account data
+        from account.models import Account
+        if isinstance(obj, Account):
+            return obj == request.user
+
         # Write permissions are only allowed to the owner
         # Check if the object has an 'owner' field pointing to Account
         if hasattr(obj, 'owner'):
