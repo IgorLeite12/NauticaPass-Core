@@ -94,12 +94,14 @@ class TicketLookupSerializer(serializers.ModelSerializer):
     """Serializer para consulta de ticket pelo código único"""
     origin = serializers.SerializerMethodField()
     destination = serializers.SerializerMethodField()
+    departure_time = serializers.SerializerMethodField()
+    arrival_time = serializers.SerializerMethodField()
 
     class Meta:
         model = Ticket
         fields = [
             'ticket_code', 'status', 'purchase_datetime', 'price_paid',
-            'origin', 'destination', 'passage.departure_time', 'passage.arrival_time'
+            'origin', 'destination', 'departure_time', 'arrival_time'
         ]
         read_only_fields = fields
 
@@ -114,3 +116,9 @@ class TicketLookupSerializer(serializers.ModelSerializer):
             'id': obj.passage.destination.id,
             'name': obj.passage.destination.name
         }
+
+    def get_departure_time(self, obj):
+        return obj.passage.departure_time
+
+    def get_arrival_time(self, obj):
+        return obj.passage.arrival_time

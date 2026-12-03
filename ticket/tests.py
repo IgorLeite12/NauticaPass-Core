@@ -200,19 +200,25 @@ class TicketPermissionTests(APITestCase):
         response = self.client.get(reverse('ticket-list'))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]['account'], self.user1.id)
+        self.assertEqual(len(response.data['results']), 1)
+        self.assertEqual(response.data['results'][0]['account'], self.user1.id)
 
 
 class TicketLookupTests(APITestCase):
     """Testes de consulta pública pelo código do ticket"""
 
     def setUp(self):
+        self.user = Account.objects.create_user(
+            username='testuser',
+            email='test@test.com',
+            password='testpass123',
+            cpf='11111111111'
+        )
         self.city_origin = City.objects.create(name='Rio de Janeiro')
         self.city_dest = City.objects.create(name='Salvador')
         self.vessel = Vessel.objects.create(
             name_vessel='Navio Teste',
-            owner=self.city_origin,
+            owner=self.user,
             capacity=100,
             navigation_type='maritima'
         )
@@ -224,12 +230,6 @@ class TicketLookupTests(APITestCase):
             departure_time=self.future_time,
             price=150.00,
             available_seats=50
-        )
-        self.user = Account.objects.create_user(
-            username='testuser',
-            email='test@test.com',
-            password='testpass123',
-            cpf='11111111111'
         )
         self.ticket = Ticket.objects.create(
             account=self.user,
@@ -250,7 +250,8 @@ class TicketLookupTests(APITestCase):
     def test_lookup_returns_404_for_invalid_code(self):
         """Consulta retorna 404 para código inválido"""
         self.client = APIClient()
-        url = reverse('ticket-lookup', kwargs={'ticket_code': 'INVALID'})
+        # Código com 8 caracteres mas que não existe no banco
+        url = reverse('ticket-lookup', kwargs={'ticket_code': 'ABCDEFGH'})
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
