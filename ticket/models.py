@@ -1,10 +1,12 @@
 from django.db import models
 from core.models import BaseModel
 from passage.models import Passage
-from account.models import Account 
+from account.models import Account
 from django.db import models
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
+import string
+import secrets
 
 
 
@@ -13,8 +15,14 @@ class StatusTicket(models.TextChoices):
     EMITTED = "emitted", "Emitido"
     CANCELED = "canceled", "Cancelado"
     REIMBURSED = "reimbursed", "Reembolsado"
-    
-    
+
+
+def generate_ticket_code():
+    """Generate a unique 8-character alphanumeric ticket code (market standard)"""
+    characters = string.ascii_uppercase + string.digits
+    return ''.join(secrets.choice(characters) for _ in range(8))
+
+
 class Ticket(BaseModel):
     PAYMENT_METHOD = [
         ("pix", "Pix"),
@@ -39,6 +47,14 @@ class Ticket(BaseModel):
         on_delete=models.PROTECT,
         null=True,
         related_name="tickets",
+    )
+
+    ticket_code = models.CharField(
+        max_length=8,
+        unique=True,
+        editable=False,
+        default=generate_ticket_code,
+        help_text="Código único de 8 caracteres para consulta da passagem"
     )
 
     purchase_datetime = models.DateTimeField(
@@ -70,6 +86,21 @@ class Ticket(BaseModel):
     default=StatusTicket.RESERVED,
 )
 
+    def save(self, *args, **kwargs):
+        """Ensure ticket_code is generated on creation"""
+        if not self.ticket_code:
+            self.ticket_code = generate_ticket_code()
+
+        # Ensure uniqueness - regenerate if collision occurs
+        attempts = 0
+        while Ticket.objects.filter(ticket_code=self.ticket_code).exclude(pk=self.pk).exists():
+            self.ticket_code = generate_ticket_code()
+            attempts += 1
+            if attempts > 10:
+                raise Exception("Unable to generate unique ticket code")
+
+        super().save(*args, **kwargs)
+
     def clean(self):
         super().clean()
 
@@ -85,5 +116,5 @@ class Ticket(BaseModel):
 
 
     def __str__(self):
-        return f"Ticket {self.pk} - {self.account} - {self.passage}"
+        return f"Ticket {self.ticket_code} - {self.account} - {self.passage}"
 
