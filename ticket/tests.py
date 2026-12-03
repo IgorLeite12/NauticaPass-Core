@@ -1,3 +1,330 @@
 from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+from datetime import timedelta
+from rest_framework import status
+from rest_framework.test import APITestCase, APIClient
+from rest_framework_simplejwt.tokens import AccessToken
 
-# Create your tests here.
+from account.models import Account
+from passage.models import Passage, City
+from vessel.models import Vessel
+from .models import Ticket, StatusTicket
+
+
+class TicketCreationTests(APITestCase):
+    """Testes de criação de ticket"""
+
+    def setUp(self):
+        self.user = Account.objects.create_user(
+            username='testuser',
+            email='test@test.com',
+            password='testpass123',
+            cpf='11111111111'
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_can_create_ticket_for_future_passage(self):
+        """Usuário pode criar ticket para passagem futura com assentos disponíveis"""
+        city_origin = City.objects.create(name='Rio de Janeiro')
+        city_dest = City.objects.create(name='Salvador')
+        vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        future_time = timezone.now() + timedelta(days=30)
+
+        passage = Passage.objects.create(
+            vessel=vessel,
+            origin=city_origin,
+            destination=city_dest,
+            departure_time=future_time,
+            arrival_time=future_time + timedelta(hours=10),
+            price=150.00,
+            available_seats=50
+        )
+
+        response = self.client.post(reverse('ticket-list'), {
+            'passage': passage.id,
+            'payment_method': 'pix'
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['account'], self.user.id)
+        self.assertEqual(response.data['status'], StatusTicket.RESERVED)
+
+        passage.refresh_from_db()
+        self.assertEqual(passage.available_seats, 49)
+
+    def test_cannot_create_ticket_for_passed_passage(self):
+        """Usuário NÃO pode criar ticket para passagem que já partiu"""
+        city_origin = City.objects.create(name='Rio de Janeiro')
+        city_dest = City.objects.create(name='Salvador')
+        vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        past_time = timezone.now() - timedelta(days=1)
+
+        passage = Passage.objects.create(
+            vessel=vessel,
+            origin=city_origin,
+            destination=city_dest,
+            departure_time=past_time,
+            price=150.00,
+            available_seats=50
+        )
+
+        response = self.client.post(reverse('ticket-list'), {
+            'passage': passage.id,
+            'payment_method': 'pix'
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cannot_create_ticket_when_no_seats_available(self):
+        """Usuário NÃO pode criar ticket quando passage está cheia"""
+        city_origin = City.objects.create(name='Rio de Janeiro')
+        city_dest = City.objects.create(name='Salvador')
+        vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        future_time = timezone.now() + timedelta(days=30)
+
+        passage = Passage.objects.create(
+            vessel=vessel,
+            origin=city_origin,
+            destination=city_dest,
+            departure_time=future_time,
+            price=150.00,
+            available_seats=0
+        )
+
+        response = self.client.post(reverse('ticket-list'), {
+            'passage': passage.id,
+            'payment_method': 'pix'
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_ticket_code_is_auto_generated(self):
+        """Código do ticket é gerado automaticamente"""
+        city_origin = City.objects.create(name='Rio de Janeiro')
+        city_dest = City.objects.create(name='Salvador')
+        vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        future_time = timezone.now() + timedelta(days=30)
+
+        passage = Passage.objects.create(
+            vessel=vessel,
+            origin=city_origin,
+            destination=city_dest,
+            departure_time=future_time,
+            price=150.00,
+            available_seats=50
+        )
+
+        response = self.client.post(reverse('ticket-list'), {
+            'passage': passage.id,
+            'payment_method': 'pix'
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNotNone(response.data['ticket_code'])
+        self.assertEqual(len(response.data['ticket_code']), 8)
+
+
+class TicketPermissionTests(APITestCase):
+    """Testes de permissão para Ticket"""
+
+    def setUp(self):
+        self.user1 = Account.objects.create_user(
+            username='user1',
+            email='user1@test.com',
+            password='testpass123',
+            cpf='11111111111'
+        )
+        self.user2 = Account.objects.create_user(
+            username='user2',
+            email='user2@test.com',
+            password='testpass123',
+            cpf='22222222222'
+        )
+        self.city_origin = City.objects.create(name='Rio de Janeiro')
+        self.city_dest = City.objects.create(name='Salvador')
+        self.vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user1,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        self.future_time = timezone.now() + timedelta(days=30)
+        self.passage = Passage.objects.create(
+            vessel=self.vessel,
+            origin=self.city_origin,
+            destination=self.city_dest,
+            departure_time=self.future_time,
+            price=150.00,
+            available_seats=50
+        )
+
+    def test_unauthenticated_cannot_create_ticket(self):
+        """Usuário não autenticado não pode criar ticket"""
+        self.client = APIClient()
+        response = self.client.post(reverse('ticket-list'), {
+            'passage': self.passage.id,
+            'payment_method': 'pix'
+        })
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_user_sees_only_own_tickets(self):
+        """Usuário só vê seus próprios tickets na listagem"""
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user1)
+
+        Ticket.objects.create(account=self.user1, passage=self.passage, payment_method='pix')
+        Ticket.objects.create(account=self.user2, passage=self.passage, payment_method='pix')
+
+        response = self.client.get(reverse('ticket-list'))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['account'], self.user1.id)
+
+
+class TicketLookupTests(APITestCase):
+    """Testes de consulta pública pelo código do ticket"""
+
+    def setUp(self):
+        self.city_origin = City.objects.create(name='Rio de Janeiro')
+        self.city_dest = City.objects.create(name='Salvador')
+        self.vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.city_origin,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        self.future_time = timezone.now() + timedelta(days=30)
+        self.passage = Passage.objects.create(
+            vessel=self.vessel,
+            origin=self.city_origin,
+            destination=self.city_dest,
+            departure_time=self.future_time,
+            price=150.00,
+            available_seats=50
+        )
+        self.user = Account.objects.create_user(
+            username='testuser',
+            email='test@test.com',
+            password='testpass123',
+            cpf='11111111111'
+        )
+        self.ticket = Ticket.objects.create(
+            account=self.user,
+            passage=self.passage,
+            payment_method='pix',
+            ticket_code='TEST1234'
+        )
+
+    def test_public_can_lookup_ticket_by_code(self):
+        """Qualquer pessoa pode consultar ticket pelo código"""
+        self.client = APIClient()
+        url = reverse('ticket-lookup', kwargs={'ticket_code': 'TEST1234'})
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['ticket_code'], 'TEST1234')
+
+    def test_lookup_returns_404_for_invalid_code(self):
+        """Consulta retorna 404 para código inválido"""
+        self.client = APIClient()
+        url = reverse('ticket-lookup', kwargs={'ticket_code': 'INVALID'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class TicketCancelTests(APITestCase):
+    """Testes de cancelamento de ticket"""
+
+    def setUp(self):
+        self.user = Account.objects.create_user(
+            username='testuser',
+            email='test@test.com',
+            password='testpass123',
+            cpf='11111111111'
+        )
+        self.city_origin = City.objects.create(name='Rio de Janeiro')
+        self.city_dest = City.objects.create(name='Salvador')
+        self.vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='maritima'
+        )
+        self.future_time = timezone.now() + timedelta(days=30)
+        self.passage = Passage.objects.create(
+            vessel=self.vessel,
+            origin=self.city_origin,
+            destination=self.city_dest,
+            departure_time=self.future_time,
+            price=150.00,
+            available_seats=50
+        )
+        self.ticket = Ticket.objects.create(
+            account=self.user,
+            passage=self.passage,
+            payment_method='pix',
+            status=StatusTicket.RESERVED
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_user_can_cancel_own_ticket(self):
+        """Usuário pode cancelar seu próprio ticket"""
+        url = reverse('ticket-cancel', kwargs={'pk': self.ticket.id})
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], StatusTicket.CANCELED)
+
+        self.passage.refresh_from_db()
+        self.assertEqual(self.passage.available_seats, 51)
+
+    def test_user_cannot_cancel_already_canceled_ticket(self):
+        """Usuário não pode cancelar ticket já cancelado"""
+        self.ticket.status = StatusTicket.CANCELED
+        self.ticket.save()
+
+        url = reverse('ticket-cancel', kwargs={'pk': self.ticket.id})
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cannot_cancel_others_ticket(self):
+        """Usuário não pode cancelar ticket de outro usuário"""
+        other_user = Account.objects.create_user(
+            username='otheruser',
+            email='other@test.com',
+            password='testpass123',
+            cpf='22222222222'
+        )
+        other_ticket = Ticket.objects.create(
+            account=other_user,
+            passage=self.passage,
+            payment_method='pix'
+        )
+
+        url = reverse('ticket-cancel', kwargs={'pk': other_ticket.id})
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
