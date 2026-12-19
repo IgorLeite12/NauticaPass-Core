@@ -22,6 +22,9 @@ class AccountSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs.get('cpf') == '':
             attrs['cpf'] = None
+        # phone é único: vazio precisa virar NULL para não colidir
+        if attrs.get('phone') == '':
+            attrs['phone'] = None
         return attrs
 
     def create(self, validated_data):
@@ -31,6 +34,7 @@ class AccountSerializer(serializers.ModelSerializer):
             email=validated_data['email'],
             birth_date=validated_data.get('birth_date'),
             cpf=validated_data.get('cpf', None),
+            phone=validated_data.get('phone'),
         )
         account.set_password(validated_data['password'])
         account.save()
@@ -40,3 +44,17 @@ class AccountSerializer(serializers.ModelSerializer):
         if 'password' in validated_data:
             validated_data['password'] = make_password(validated_data['password'])
         return super().update(instance, validated_data)
+    
+    
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+
+        # Dados pessoais só para o próprio dono ou administradores
+        user = getattr(request, "user", None)
+        if not user or not (user.is_staff or user.id == instance.id):
+            data.pop("cpf", None)
+            data.pop("email", None)
+            data.pop("phone", None)
+
+        return data

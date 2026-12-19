@@ -15,6 +15,14 @@ class AccountViewSet(viewsets.ModelViewSet):
     filterset_class = AccountFilter
     ordering_fields = ['name', 'email', 'cpf']
 
+    def get_queryset(self):
+        # Administradores veem todas as contas; os demais, apenas a própria
+        queryset = super().get_queryset().order_by('id')
+        user = self.request.user
+        if user.is_staff:
+            return queryset
+        return queryset.filter(pk=user.pk)
+
     def get_permissions(self):
         if self.action == "create":
             return [AllowAny()]
