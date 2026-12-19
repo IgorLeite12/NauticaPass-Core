@@ -55,8 +55,8 @@ class AccountPermissionTests(APITestCase):
             'email': 'hacked@test.com'
         })
 
-        # Deverá retornar 403 Forbidden
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        # A conta de outro fica fora do queryset
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
         # Verificar que os dados não foram alterados
         self.owner.refresh_from_db()
@@ -79,14 +79,13 @@ class AccountPermissionTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['id'], self.owner.id)
 
-    def test_authenticated_user_can_view_other_account(self):
-        """Usuário autenticado pode ver conta de outro (read-only)"""
+    def test_authenticated_user_cannot_view_other_account(self):
+        """Usuário autenticado NÃO pode ver conta de outro"""
         self.client.force_authenticate(user=self.other_user)
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['id'], self.owner.id)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_unauthenticated_user_cannot_view(self):
         """Usuário não autenticado não pode visualizar conta"""
@@ -121,6 +120,26 @@ class AccountCreationTests(APITestCase):
         self.assertEqual(account.username, self.valid_data['username'])
         self.assertEqual(account.name, self.valid_data['name'])
         self.assertIsNotNone(account.pk)
+
+    def test_create_account_saves_phone(self):
+        """O telefone enviado no cadastro é salvo"""
+        self.client.post(self.create_url, self.valid_data)
+
+        account = Account.objects.get(username='newuser')
+        self.assertEqual(account.phone, '11999999999')
+
+    def test_create_accounts_with_blank_phone(self):
+        """Telefone vazio é salvo como NULL e não conta como duplicado"""
+        for username in ('first', 'second'):
+            response = self.client.post(self.create_url, {
+                'username': username,
+                'email': f'{username}@test.com',
+                'password': 'SecurePass123!',
+                'phone': ''
+            })
+
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+            self.assertIsNone(Account.objects.get(username=username).phone)
 
     def test_create_account_with_duplicate_email(self):
         """Tentar criar conta com email duplicado"""
@@ -360,20 +379,54 @@ class AccountListAndDetailTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_list_accounts_authenticated(self):
-        """Usuário autenticado pode listar todas as contas"""
+    def test_list_returns_only_own_account(self):
+        """Usuário comum lista apenas a própria conta"""
         self.client.force_authenticate(user=self.user1)
 
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # A resposta é paginada, acessar 'results'
-        users = response.data.get('results', [])
-        # Deve retornar pelo menos 2 usuários (user1 e user2)
-        self.assertGreaterEqual(len(users), 2)
-        user_ids = [u['id'] for u in users]
-        self.assertIn(self.user1.id, user_ids)
-        self.assertIn(self.user2.id, user_ids)
+        self.assertEqual([u['id'] for u in response.data['results']], [self.user1.id])
+
+    def test_filters_do_not_reveal_other_accounts(self):
+        """Filtros não permitem consultar dados de outras contas"""
+        self.client.force_authenticate(user=self.user1)
+
+        for params in ({'cpf': '888'}, {'email': 'user2'}, {'name': 'Two'}):
+            response = self.client.get(self.list_url, params)
+
+            self.assertEqual(response.data['count'], 0, params)
+
+    def test_admin_lists_all_accounts(self):
+        """Administrador lista todas as contas"""
+        self.user1.is_staff = True
+        self.user1.save()
+        self.client.force_authenticate(user=self.user1)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            [u['id'] for u in response.data['results']],
+            [self.user1.id, self.user2.id]
+        )
+
+    def test_admin_views_but_cannot_change_other_account(self):
+        """Administrador consulta outra conta, mas não altera nem exclui"""
+        self.user1.is_staff = True
+        self.user1.save()
+        self.client.force_authenticate(user=self.user1)
+        url = reverse('account-detail', kwargs={'pk': self.user2.id})
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['cpf'], '88888888888')
+        self.assertEqual(response.data['email'], 'user2@test.com')
+        self.assertIn('phone', response.data)
+        self.assertEqual(
+            self.client.patch(url, {'name': 'Hacked'}).status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_403_FORBIDDEN)
 
     def test_detail_account_requires_authentication(self):
         """Visualizar conta detalhada requer autenticação"""
@@ -401,14 +454,13 @@ class AccountListAndDetailTests(APITestCase):
         self.assertEqual(response.data['id'], self.user1.id)
 
     def test_detail_other_account(self):
-        """Visualizar conta de outro usuário (apenas leitura)"""
+        """Conta de outro usuário não é encontrada"""
         self.client.force_authenticate(user=self.user1)
 
         other_detail_url = reverse('account-detail', kwargs={'pk': self.user2.id})
         response = self.client.get(other_detail_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['id'], self.user2.id)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
 class AccountDeleteTests(APITestCase):
@@ -447,7 +499,7 @@ class AccountDeleteTests(APITestCase):
 
         response = self.client.delete(self.delete_url)
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertTrue(Account.objects.filter(id=self.owner.id).exists())
 
     def test_unauthenticated_user_cannot_delete(self):
