@@ -77,6 +77,8 @@ class TicketDetailSerializer(serializers.ModelSerializer):
     """Serializer completo com detalhes da passagem para consulta"""
     origin_name = serializers.CharField(source='passage.origin.name', read_only=True)
     destination_name = serializers.CharField(source='passage.destination.name', read_only=True)
+    departure_time = serializers.DateTimeField(source='passage.departure_time', read_only=True)
+    arrival_time = serializers.DateTimeField(source='passage.arrival_time', read_only=True)
     vessel_name = serializers.CharField(source='passage.vessel.name_vessel', read_only=True)
     passage_price = serializers.DecimalField(source='passage.price', max_digits=10, decimal_places=2, read_only=True)
 
@@ -85,7 +87,7 @@ class TicketDetailSerializer(serializers.ModelSerializer):
         fields = [
             'ticket_code', 'status', 'purchase_datetime', 'payment_method',
             'subtype_card', 'price_paid', 'origin_name', 'destination_name',
-            'passage.departure_time', 'passage.arrival_time', 'vessel_name', 'passage_price'
+            'departure_time', 'arrival_time', 'vessel_name', 'passage_price'
         ]
         read_only_fields = fields
 
