@@ -97,7 +97,7 @@ python manage.py createsuperuser
 
 | Resource | Methods | Permissions |
 |----------|---------|-------------|
-| `/api/accounts/` | GET, POST, PUT, PATCH, DELETE | Create: public; Others: authenticated + owner-only for writes |
+| `/api/accounts/` | GET, POST, PUT, PATCH, DELETE | Create: public; Others: authenticated, own account only (admins can list/read all); writes owner-only |
 | `/api/vessels/` | GET, POST, PUT, PATCH, DELETE | Read: public; Writes: authenticated + owner-only |
 | `/api/passage/` | GET, POST, PUT, PATCH, DELETE | Read: public (available only, plus own for owners); Writes: authenticated + vessel owner |
 | `/api/ticket/` | GET, POST | Authenticated + owner-only (no PUT/PATCH/DELETE) |
@@ -117,7 +117,7 @@ Account (User)
 
 ## Permission Flow
 
-1. **AccountViewSet**: Public registration; authenticated users can view all; only owners can modify/delete
+1. **AccountViewSet**: Public registration; users only access their own account (others return 404); admins (`is_staff`) can list/read all; only owners can modify/delete
 2. **VesselViewSet**: Public read; authenticated owners can create/modify/delete
 3. **PassageViewSet**: Public read of available passages (future, with seats, active); only the vessel owner can create/modify/delete
 4. **TicketViewSet**: Users only see their own tickets; `status` and `price_paid` are server-controlled (changed only by cancel and the payment webhook)
