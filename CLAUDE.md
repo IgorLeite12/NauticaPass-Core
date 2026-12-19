@@ -100,7 +100,9 @@ python manage.py createsuperuser
 | `/api/accounts/` | GET, POST, PUT, PATCH, DELETE | Create: public; Others: authenticated + owner-only for writes |
 | `/api/vessels/` | GET, POST, PUT, PATCH, DELETE | Read: public; Writes: authenticated + owner-only |
 | `/api/passage/` | GET, POST, PUT, PATCH, DELETE | Read: public (available only, plus own for owners); Writes: authenticated + vessel owner |
-| `/api/tickets/` | GET | Authenticated + owner-only |
+| `/api/ticket/` | GET, POST | Authenticated + owner-only (no PUT/PATCH/DELETE) |
+| `/api/ticket/{id}/cancel/` | POST | Authenticated + ticket owner |
+| `/api/ticket/payment-webhook/` | POST | HMAC signature (`PAYMENT_WEBHOOK_SECRET`) |
 | `/api/token/` | POST | Public |
 | `/api/token/refresh/` | POST | Public |
 
@@ -118,7 +120,7 @@ Account (User)
 1. **AccountViewSet**: Public registration; authenticated users can view all; only owners can modify/delete
 2. **VesselViewSet**: Public read; authenticated owners can create/modify/delete
 3. **PassageViewSet**: Public read of available passages (future, with seats, active); only the vessel owner can create/modify/delete
-4. **TicketViewSet**: Users can only see/manage their own tickets
+4. **TicketViewSet**: Users only see their own tickets; `status` and `price_paid` are server-controlled (changed only by cancel and the payment webhook)
 
 ## Testing Structure
 

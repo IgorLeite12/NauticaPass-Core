@@ -97,6 +97,9 @@ DATABASES = {
     }
 }
 
+# Chave que assina o webhook de pagamento. Vazia = webhook recusa tudo.
+PAYMENT_WEBHOOK_SECRET = os.environ.get("PAYMENT_WEBHOOK_SECRET", "")
+
 # MinIO / AWS S3 Settings
 AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL")
 AWS_ACCESS_KEY_ID = os.environ.get("AWS_S3_ACCESS_KEY_ID")

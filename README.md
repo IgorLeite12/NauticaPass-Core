@@ -22,6 +22,7 @@ DB_PASS=sua_senha
 
 DJANGO_SECRET_KEY='sua-chave-secreta'
 HASHID_FIELD_SALT='seu-salt-para-hashid'
+PAYMENT_WEBHOOK_SECRET=chave-aleatoria-longa
 ```
 
 ### Configuração do banco no projeto:
