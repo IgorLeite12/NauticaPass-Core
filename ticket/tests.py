@@ -1,4 +1,8 @@
-from django.test import TestCase
+import hashlib
+import hmac
+import json
+
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
@@ -386,3 +390,170 @@ class TicketDetailTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 1)
         self.assert_passage_data(response.data['results'][0])
+
+
+WEBHOOK_SECRET = 'segredo-de-teste'
+
+
+@override_settings(PAYMENT_WEBHOOK_SECRET=WEBHOOK_SECRET)
+class TicketStatusTests(APITestCase):
+    """O status só muda por regras do servidor (pagamento e cancelamento)"""
+
+    def setUp(self):
+        self.user = Account.objects.create_user(
+            username='statususer',
+            email='status@test.com',
+            password='testpass123',
+            cpf='55555555555'
+        )
+        vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='balsa'
+        )
+        departure = timezone.now() + timedelta(days=30)
+        self.passage = Passage.objects.create(
+            vessel=vessel,
+            origin=City.objects.create(name='Rio de Janeiro'),
+            destination=City.objects.create(name='Salvador'),
+            departure_time=departure,
+            arrival_time=departure + timedelta(hours=10),
+            price=150.00,
+            available_seats=50
+        )
+        self.ticket = Ticket.objects.create(
+            account=self.user,
+            passage=self.passage,
+            payment_method='pix',
+            price_paid=150
+        )
+        self.client.force_authenticate(user=self.user)
+        self.detail_url = reverse('ticket-detail', kwargs={'pk': self.ticket.id})
+
+    def forged_data(self):
+        return {
+            'passage': self.passage.id,
+            'payment_method': 'pix',
+            'status': StatusTicket.EMITTED,
+            'price_paid': '1.00',
+        }
+
+    def assert_untouched(self):
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, StatusTicket.RESERVED)
+        self.assertEqual(self.ticket.price_paid, 150)
+
+    def send_webhook(self, amount='150.00', secret=WEBHOOK_SECRET, code=None, body=None):
+        if body is None:
+            body = json.dumps({
+                'ticket_code': code or self.ticket.ticket_code,
+                'amount': amount,
+            })
+        signature = hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+        self.client.force_authenticate(user=None)
+        return self.client.post(
+            '/api/ticket/payment-webhook/',
+            data=body,
+            content_type='application/json',
+            HTTP_X_WEBHOOK_SIGNATURE=signature
+        )
+
+    def test_post_ignores_status_and_price(self):
+        response = self.client.post(reverse('ticket-list'), self.forged_data())
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        ticket = Ticket.objects.get(pk=response.data['id'])
+        self.assertEqual(ticket.status, StatusTicket.RESERVED)
+        self.assertEqual(ticket.price_paid, 150)
+
+    def test_put_is_not_allowed(self):
+        response = self.client.put(self.detail_url, self.forged_data())
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assert_untouched()
+
+    def test_patch_is_not_allowed(self):
+        response = self.client.patch(self.detail_url, {'status': StatusTicket.EMITTED})
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assert_untouched()
+
+    def test_delete_is_not_allowed(self):
+        response = self.client.delete(self.detail_url)
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assert_untouched()
+
+    def test_webhook_emits_reserved_ticket(self):
+        response = self.send_webhook()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, StatusTicket.EMITTED)
+
+    def test_webhook_can_be_repeated(self):
+        self.send_webhook()
+        response = self.send_webhook()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_webhook_rejects_wrong_signature(self):
+        response = self.send_webhook(secret='chave-errada')
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assert_untouched()
+
+    def test_webhook_rejects_unsigned_request_from_passenger(self):
+        response = self.client.post(
+            '/api/ticket/payment-webhook/',
+            {'ticket_code': self.ticket.ticket_code, 'amount': '150.00'}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assert_untouched()
+
+    @override_settings(PAYMENT_WEBHOOK_SECRET='')
+    def test_webhook_is_closed_without_configured_secret(self):
+        response = self.send_webhook(secret='')
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assert_untouched()
+
+    def test_webhook_rejects_wrong_amount(self):
+        response = self.send_webhook(amount='1.00')
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assert_untouched()
+
+    def test_webhook_rejects_invalid_body(self):
+        for body in ('não é json', '[]', '{}', '{"ticket_code": "A", "amount": "abc"}'):
+            response = self.send_webhook(body=body)
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, body)
+        self.assert_untouched()
+
+    def test_webhook_unknown_ticket(self):
+        response = self.send_webhook(code='ZZZZZZZZ')
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_webhook_does_not_emit_canceled_ticket(self):
+        self.ticket.status = StatusTicket.CANCELED
+        self.ticket.save()
+
+        response = self.send_webhook()
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, StatusTicket.CANCELED)
+
+    def test_cannot_cancel_reimbursed_ticket(self):
+        self.ticket.status = StatusTicket.REIMBURSED
+        self.ticket.save()
+
+        response = self.client.post(reverse('ticket-cancel', kwargs={'pk': self.ticket.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.passage.refresh_from_db()
+        self.assertEqual(self.passage.available_seats, 50)
