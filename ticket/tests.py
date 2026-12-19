@@ -329,3 +329,60 @@ class TicketCancelTests(APITestCase):
         url = reverse('ticket-cancel', kwargs={'pk': other_ticket.id})
         response = self.client.post(url)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class TicketDetailTests(APITestCase):
+    """Testes dos endpoints que usam o TicketDetailSerializer"""
+
+    def setUp(self):
+        self.user = Account.objects.create_user(
+            username='detailuser',
+            email='detail@test.com',
+            password='testpass123',
+            cpf='44444444444'
+        )
+        vessel = Vessel.objects.create(
+            name_vessel='Navio Teste',
+            owner=self.user,
+            capacity=100,
+            navigation_type='balsa'
+        )
+        departure = timezone.now() + timedelta(days=30)
+        passage = Passage.objects.create(
+            vessel=vessel,
+            origin=City.objects.create(name='Rio de Janeiro'),
+            destination=City.objects.create(name='Salvador'),
+            departure_time=departure,
+            arrival_time=departure + timedelta(hours=10),
+            price=150.00,
+            available_seats=50
+        )
+        self.ticket = Ticket.objects.create(
+            account=self.user,
+            passage=passage,
+            payment_method='pix',
+            price_paid=passage.price
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def assert_passage_data(self, data):
+        self.assertEqual(data['origin_name'], 'Rio de Janeiro')
+        self.assertEqual(data['destination_name'], 'Salvador')
+        self.assertEqual(data['vessel_name'], 'Navio Teste')
+        self.assertEqual(data['passage_price'], '150.00')
+        self.assertIsNotNone(data['departure_time'])
+        self.assertIsNotNone(data['arrival_time'])
+
+    def test_retrieve_returns_passage_data(self):
+        url = reverse('ticket-detail', kwargs={'pk': self.ticket.id})
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assert_passage_data(response.data)
+
+    def test_my_tickets_returns_passage_data(self):
+        response = self.client.get(reverse('ticket-my-tickets'))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 1)
+        self.assert_passage_data(response.data['results'][0])
