@@ -34,7 +34,7 @@ The project follows Django's multi-app architecture with 4 main apps:
 
 3. **`passage/`** - Route/schedule management
    - `models.py`: `Passage` (routes with origin/destination/times) and `City`
-   - `viewsets.py`: `PassageViewSet` - restricted to vessel owners only
+   - `viewsets.py`: `PassageViewSet` - public read of available passages; only vessel owners can write
    - `serializers.py`: `PassageSerializer` validates vessel ownership
    - Routes are tied to specific vessels and show available seats
 
@@ -52,7 +52,7 @@ The project follows Django's multi-app architecture with 4 main apps:
 
 - **`core/permissions.py`** - Custom permission classes:
   - `IsOwnerOrReadOnly`: Authenticated users can read; owners can edit/delete
-  - `IsOwnerOnly`: Full read/write restricted to owner only (used by Passage)
+  - `IsOwnerOnly`: Full read/write restricted to owner only (not currently used)
   - `PublicReadOnly`: Public read access, owner can modify
 
 - **`core/urls.py`** - Main router configuration
@@ -99,7 +99,7 @@ python manage.py createsuperuser
 |----------|---------|-------------|
 | `/api/accounts/` | GET, POST, PUT, PATCH, DELETE | Create: public; Others: authenticated + owner-only for writes |
 | `/api/vessels/` | GET, POST, PUT, PATCH, DELETE | Read: public; Writes: authenticated + owner-only |
-| `/api/passage/` | GET, POST, PUT, PATCH, DELETE | All: authenticated + owner-only (IsOwnerOnly) |
+| `/api/passage/` | GET, POST, PUT, PATCH, DELETE | Read: public (available only, plus own for owners); Writes: authenticated + vessel owner |
 | `/api/tickets/` | GET | Authenticated + owner-only |
 | `/api/token/` | POST | Public |
 | `/api/token/refresh/` | POST | Public |
@@ -117,7 +117,7 @@ Account (User)
 
 1. **AccountViewSet**: Public registration; authenticated users can view all; only owners can modify/delete
 2. **VesselViewSet**: Public read; authenticated owners can create/modify/delete
-3. **PassageViewSet**: Fully restricted - only vessel owners can access their passages
+3. **PassageViewSet**: Public read of available passages (future, with seats, active); only the vessel owner can create/modify/delete
 4. **TicketViewSet**: Users can only see/manage their own tickets
 
 ## Testing Structure
