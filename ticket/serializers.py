@@ -22,7 +22,11 @@ class TicketSerializer(serializers.ModelSerializer):
             'payment_method', 'subtype_card', 'price_paid',
             'status', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'ticket_code', 'account', 'purchase_datetime', 'created_at', 'updated_at']
+        # status e price_paid são definidos apenas pelo servidor
+        read_only_fields = [
+            'id', 'ticket_code', 'account', 'purchase_datetime',
+            'price_paid', 'status', 'created_at', 'updated_at'
+        ]
 
     def validate_passage(self, value):
         """Validate passage exists and has available seats"""
