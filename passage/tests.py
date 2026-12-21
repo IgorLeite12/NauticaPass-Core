@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 
 from account.models import Account
 from passage.models import Passage, City
+from ticket.models import Ticket, StatusTicket
 from vessel.models import Vessel
 
 
@@ -25,7 +26,9 @@ class PassageBaseTestCase(APITestCase):
         self.available = self.create_passage(self.vessel)
         self.other_available = self.create_passage(self.other_vessel)
         self.departed = self.create_passage(self.vessel, days=-1)
-        self.sold_out = self.create_passage(self.vessel, available_seats=0)
+        full_vessel = self.create_vessel(self.owner, capacity=1)
+        self.sold_out = self.create_passage(full_vessel)
+        Ticket.objects.create(account=self.passenger, passage=self.sold_out, payment_method='pix')
         self.inactive = self.create_passage(self.vessel, is_active=False)
 
     def create_user(self, username, cpf):
@@ -36,11 +39,11 @@ class PassageBaseTestCase(APITestCase):
             cpf=cpf
         )
 
-    def create_vessel(self, owner):
+    def create_vessel(self, owner, capacity=100):
         return Vessel.objects.create(
             name_vessel='Navio Teste',
             owner=owner,
-            capacity=100,
+            capacity=capacity,
             navigation_type='balsa'
         )
 
@@ -152,3 +155,52 @@ class PassageWriteTests(PassageBaseTestCase):
             self.detail_url(self.available), {'vessel': self.other_vessel.id}
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class SeatAvailabilityTests(PassageBaseTestCase):
+
+    def setUp(self):
+        super().setUp()
+        for _ in range(2):
+            self.sell(self.available)
+        self.client.force_authenticate(user=self.owner)
+
+    def sell(self, passage, ticket_status=StatusTicket.RESERVED):
+        return Ticket.objects.create(
+            account=self.passenger, passage=passage,
+            payment_method='pix', status=ticket_status,
+        )
+
+    def vessel_url(self):
+        return reverse('vessel-detail', kwargs={'pk': self.vessel.id})
+
+    def seats(self):
+        return self.client.get(self.detail_url(self.available)).data['available_seats']
+
+    def test_owner_cannot_set_available_seats(self):
+        response = self.client.patch(self.detail_url(self.available), {'available_seats': 9999})
+        self.assertEqual(response.data['available_seats'], 98)
+
+    def test_canceled_and_reimbursed_tickets_free_the_seat(self):
+        self.sell(self.available, StatusTicket.CANCELED)
+        self.sell(self.available, StatusTicket.REIMBURSED)
+        self.assertEqual(self.seats(), 98)
+
+    def test_capacity_change_is_reflected(self):
+        response = self.client.patch(self.vessel_url(), {'capacity': 10})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.seats(), 8)
+
+    def test_capacity_cannot_drop_below_sold(self):
+        response = self.client.patch(self.vessel_url(), {'capacity': 1})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cannot_move_to_vessel_smaller_than_sold(self):
+        small = self.create_vessel(self.owner, capacity=1)
+        response = self.client.patch(self.detail_url(self.available), {'vessel': small.id})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_moving_vessel_recalculates_seats(self):
+        other = self.create_vessel(self.owner, capacity=5)
+        response = self.client.patch(self.detail_url(self.available), {'vessel': other.id})
+        self.assertEqual(response.data['available_seats'], 3)

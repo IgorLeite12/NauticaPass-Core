@@ -66,9 +66,6 @@ class TicketSerializer(serializers.ModelSerializer):
             if passage_row.available_seats <= 0:
                 raise serializers.ValidationError("Não há assentos disponíveis. Por favor, tente outra passagem.")
 
-            passage_row.available_seats -= 1
-            passage_row.save(update_fields=['available_seats'])
-
             validated_data['account'] = self.context['request'].user
             validated_data['price_paid'] = passage.price
 

@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
@@ -21,7 +21,7 @@ class PassageViewSet(viewsets.ModelViewSet):
         return [IsOwnerOrReadOnly()]
 
     def get_queryset(self):
-        queryset = Passage.objects.order_by('departure_time', 'id')
+        queryset = Passage.objects.with_occupied_seats().order_by('departure_time', 'id')
 
         # Na escrita, quem restringe ao dono é a permissão (403)
         if self.action not in ["list", "retrieve"]:
@@ -31,7 +31,7 @@ class PassageViewSet(viewsets.ModelViewSet):
             is_active=True,
             vessel__is_active=True,
             departure_time__gt=timezone.now(),
-            available_seats__gt=0,
+            occupied_seats__lt=F('vessel__capacity'),
         )
         user = self.request.user
         if user.is_authenticated:

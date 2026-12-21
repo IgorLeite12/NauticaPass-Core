@@ -17,6 +17,15 @@ class StatusTicket(models.TextChoices):
     REIMBURSED = "reimbursed", "Reembolsado"
 
 
+# Status que ocupam uma vaga na passagem
+SEAT_STATUSES = (StatusTicket.RESERVED, StatusTicket.EMITTED)
+
+
+class TicketQuerySet(models.QuerySet):
+    def occupying_seat(self):
+        return self.filter(status__in=SEAT_STATUSES)
+
+
 def generate_ticket_code():
     """Generate a unique 8-character alphanumeric ticket code (market standard)"""
     characters = string.ascii_uppercase + string.digits
@@ -85,6 +94,8 @@ class Ticket(BaseModel):
     choices=StatusTicket.choices,
     default=StatusTicket.RESERVED,
 )
+
+    objects = TicketQuerySet.as_manager()
 
     def save(self, *args, **kwargs):
         """Ensure ticket_code is generated on creation"""
