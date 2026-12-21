@@ -1,19 +1,24 @@
 import hashlib
 import hmac
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.test import TestCase, override_settings, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
 from rest_framework import status
-from rest_framework.test import APITestCase, APIClient
-from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework.test import APITestCase, APIClient, APITransactionTestCase
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from account.models import Account
 from passage.models import Passage, City
 from vessel.models import Vessel
 from .models import Ticket, StatusTicket
+from .serializers import TicketSerializer
 
 
 class TicketCreationTests(APITestCase):
@@ -607,3 +612,51 @@ class TicketValidationTests(APITestCase):
         ):
             with self.subTest(data=data):
                 self.assertEqual(self.buy(**data).status_code, status.HTTP_201_CREATED)
+
+
+@skipUnlessDBFeature('has_select_for_update')
+class TicketConcurrencyTests(APITransactionTestCase):
+    """Compras simultâneas em conexões reais; exige PostgreSQL."""
+
+    def test_only_one_buyer_gets_the_last_seat(self):
+        users = [
+            Account.objects.create_user(
+                username=f'buyer{n}', email=f'buyer{n}@test.com',
+                password='testpass123', cpf=f'6666666666{n}'
+            )
+            for n in range(2)
+        ]
+        vessel = Vessel.objects.create(name_vessel='Navio', owner=users[0], capacity=1)
+        departure = timezone.now() + timedelta(days=30)
+        passage = Passage.objects.create(
+            vessel=vessel,
+            origin=City.objects.create(name='Belém'),
+            destination=City.objects.create(name='Soure'),
+            departure_time=departure,
+            arrival_time=departure + timedelta(hours=3),
+            price=50,
+        )
+        both_checked = threading.Barrier(2, timeout=10)
+        validate = TicketSerializer.validate
+
+        def validate_together(serializer, data):
+            # Segura as duas compras depois da checagem de vaga sem trava
+            both_checked.wait()
+            return validate(serializer, data)
+
+        def buy(user):
+            try:
+                client = APIClient()
+                token = RefreshToken.for_user(user).access_token
+                client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+                data = {'passage': passage.id, 'payment_method': 'pix'}
+                return client.post(reverse('ticket-list'), data, format='json').status_code
+            finally:
+                connection.close()
+
+        with patch.object(TicketSerializer, 'validate', validate_together):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                codes = sorted(pool.map(buy, users))
+
+        self.assertEqual(codes, [status.HTTP_201_CREATED, status.HTTP_400_BAD_REQUEST])
+        self.assertEqual(Ticket.objects.count(), 1)
