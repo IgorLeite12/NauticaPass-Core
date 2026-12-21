@@ -12,6 +12,14 @@ class City(models.Model):
     def __str__(self):
         return self.name
 
+class PassageQuerySet(models.QuerySet):
+    def with_occupied_seats(self):
+        from ticket.models import SEAT_STATUSES  # evita import circular
+        return self.annotate(occupied_seats=models.Count(
+            'tickets', filter=models.Q(tickets__status__in=SEAT_STATUSES)
+        ))
+
+
 class Passage(BaseModel):
     vessel = models.ForeignKey(
         Vessel,
@@ -51,19 +59,16 @@ class Passage(BaseModel):
         validators=[MinValueValidator(0.01)]
     )
     
-    available_seats = models.PositiveIntegerField(
-        blank=True,
-        null=True,
-    )
-    
-    """ Salva a disponibilidade de cadeiras com base na capacidade do navio, caso não seja fornecida. """
-    def save(self, *args, **kwargs):
-        if self.available_seats is None:
-            self.available_seats = self.vessel.capacity
-            
-        super(Passage, self).save(*args, **kwargs)
-        
-        
+    objects = PassageQuerySet.as_manager()
+
+    @property
+    def available_seats(self):
+        """Capacidade da embarcação menos os tickets que ocupam vaga."""
+        occupied = getattr(self, 'occupied_seats', None)
+        if occupied is None:
+            occupied = self.tickets.occupying_seat().count()
+        return max(self.vessel.capacity - occupied, 0)
+
     def clean(self):
         super().clean()
 

@@ -47,8 +47,7 @@ class TicketCreationTests(APITestCase):
             destination=city_dest,
             departure_time=future_time,
             arrival_time=future_time + timedelta(hours=10),
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
 
         response = self.client.post(reverse('ticket-list'), {
@@ -61,7 +60,7 @@ class TicketCreationTests(APITestCase):
         self.assertEqual(response.data['status'], StatusTicket.RESERVED)
 
         passage.refresh_from_db()
-        self.assertEqual(passage.available_seats, 49)
+        self.assertEqual(passage.available_seats, 99)
 
     def test_cannot_create_ticket_for_passed_passage(self):
         """Usuário NÃO pode criar ticket para passagem que já partiu"""
@@ -80,8 +79,7 @@ class TicketCreationTests(APITestCase):
             origin=city_origin,
             destination=city_dest,
             departure_time=past_time,
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
 
         response = self.client.post(reverse('ticket-list'), {
@@ -98,7 +96,7 @@ class TicketCreationTests(APITestCase):
         vessel = Vessel.objects.create(
             name_vessel='Navio Teste',
             owner=self.user,
-            capacity=100,
+            capacity=1,
             navigation_type='maritima'
         )
         future_time = timezone.now() + timedelta(days=30)
@@ -108,9 +106,9 @@ class TicketCreationTests(APITestCase):
             origin=city_origin,
             destination=city_dest,
             departure_time=future_time,
-            price=150.00,
-            available_seats=0
+            price=150.00
         )
+        Ticket.objects.create(account=self.user, passage=passage, payment_method='pix')
 
         response = self.client.post(reverse('ticket-list'), {
             'passage': passage.id,
@@ -136,8 +134,7 @@ class TicketCreationTests(APITestCase):
             origin=city_origin,
             destination=city_dest,
             departure_time=future_time,
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
 
         response = self.client.post(reverse('ticket-list'), {
@@ -180,8 +177,7 @@ class TicketPermissionTests(APITestCase):
             origin=self.city_origin,
             destination=self.city_dest,
             departure_time=self.future_time,
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
 
     def test_unauthenticated_cannot_create_ticket(self):
@@ -232,8 +228,7 @@ class TicketLookupTests(APITestCase):
             origin=self.city_origin,
             destination=self.city_dest,
             departure_time=self.future_time,
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
         self.ticket = Ticket.objects.create(
             account=self.user,
@@ -284,8 +279,7 @@ class TicketCancelTests(APITestCase):
             origin=self.city_origin,
             destination=self.city_dest,
             departure_time=self.future_time,
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
         self.ticket = Ticket.objects.create(
             account=self.user,
@@ -305,7 +299,7 @@ class TicketCancelTests(APITestCase):
         self.assertEqual(response.data['status'], StatusTicket.CANCELED)
 
         self.passage.refresh_from_db()
-        self.assertEqual(self.passage.available_seats, 51)
+        self.assertEqual(self.passage.available_seats, 100)
 
     def test_user_cannot_cancel_already_canceled_ticket(self):
         """Usuário não pode cancelar ticket já cancelado"""
@@ -358,8 +352,7 @@ class TicketDetailTests(APITestCase):
             destination=City.objects.create(name='Salvador'),
             departure_time=departure,
             arrival_time=departure + timedelta(hours=10),
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
         self.ticket = Ticket.objects.create(
             account=self.user,
@@ -419,8 +412,7 @@ class TicketStatusTests(APITestCase):
             destination=City.objects.create(name='Salvador'),
             departure_time=departure,
             arrival_time=departure + timedelta(hours=10),
-            price=150.00,
-            available_seats=50
+            price=150.00
         )
         self.ticket = Ticket.objects.create(
             account=self.user,
@@ -556,4 +548,4 @@ class TicketStatusTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.passage.refresh_from_db()
-        self.assertEqual(self.passage.available_seats, 50)
+        self.assertEqual(self.passage.available_seats, 100)

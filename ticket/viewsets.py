@@ -5,14 +5,12 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
 from rest_framework import mixins, viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from passage.models import Passage
 from .models import Ticket, StatusTicket
 from .serializers import TicketSerializer, TicketDetailSerializer, TicketLookupSerializer
 from core.permissions import IsOwnerOrReadOnly
@@ -210,11 +208,6 @@ class TicketViewSet(mixins.CreateModelMixin,
 
             ticket.status = StatusTicket.CANCELED
             ticket.save(update_fields=['status', 'updated_at'])
-
-            # Incrementar assentos disponíveis na passagem
-            Passage.objects.filter(pk=ticket.passage_id).update(
-                available_seats=F('available_seats') + 1
-            )
 
         serializer = self.get_serializer(ticket)
         return Response(serializer.data)
