@@ -49,11 +49,11 @@ class TicketSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, data):
-        """Validate card subtype when payment method is cartao"""
-        if data.get('payment_method') == 'cartao' and not data.get('subtype_card'):
-            raise serializers.ValidationError({
-                "subtype_card": "Subtipo de cartão é obrigatório quando a forma de pagamento é 'cartao'."
-            })
+        """O DRF não chama Model.clean(): aplica as regras aqui."""
+        Ticket(
+            payment_method=data.get('payment_method'),
+            subtype_card=data.get('subtype_card', ''),
+        ).clean()  # o DRF converte o erro em 400, por campo
         return data
 
     def create(self, validated_data):

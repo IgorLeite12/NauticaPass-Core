@@ -204,3 +204,79 @@ class SeatAvailabilityTests(PassageBaseTestCase):
         other = self.create_vessel(self.owner, capacity=5)
         response = self.client.patch(self.detail_url(self.available), {'vessel': other.id})
         self.assertEqual(response.data['available_seats'], 3)
+
+
+class PassageValidationTests(PassageBaseTestCase):
+    """Regras do model aplicadas na API, com login JWT como um cliente real."""
+
+    def setUp(self):
+        super().setUp()
+        response = self.client.post(
+            reverse('token_obtain_pair'),
+            {'username': 'owner', 'password': 'testpass123'},
+            format='json',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+
+    def create(self, **changes):
+        data = {**self.payload(self.vessel), **changes}
+        data = {key: value for key, value in data.items() if value is not ...}
+        return self.client.post(reverse('passage-list'), data, format='json')
+
+    def patch(self, data):
+        return self.client.patch(self.detail_url(self.available), data, format='json')
+
+    def assert_rejected(self, response, field):
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn(field, response.data)
+
+    def test_create_rejects_invalid_payloads(self):
+        departure = timezone.now() + timedelta(days=10)
+        before = (departure - timedelta(hours=1)).isoformat()
+        cases = [
+            ('arrival_time', {'departure_time': departure.isoformat(), 'arrival_time': before}),
+            ('arrival_time', {'departure_time': departure.isoformat(),
+                              'arrival_time': departure.isoformat()}),
+            ('destination', {'destination': self.origin.id}),
+            # Omitir o horário gravaria "agora", antes da partida
+            ('arrival_time', {'arrival_time': ...}),
+            ('departure_time', {'departure_time': ...}),
+            ('arrival_time', {'arrival_time': None}),
+            ('departure_time', {'departure_time': None}),
+        ]
+        total = Passage.objects.count()
+
+        for field, changes in cases:
+            with self.subTest(changes=changes):
+                self.assert_rejected(self.create(**changes), field)
+
+        self.assertEqual(Passage.objects.count(), total)
+
+    def test_partial_update_is_checked_against_saved_values(self):
+        cases = [
+            ('arrival_time', {'arrival_time': self.available.departure_time.isoformat()}),
+            ('arrival_time', {'departure_time': self.available.arrival_time.isoformat()}),
+            ('destination', {'destination': self.origin.id}),
+            ('destination', {'origin': self.destination.id}),
+            ('arrival_time', {'arrival_time': None}),
+        ]
+        fields = ('origin_id', 'destination_id', 'departure_time', 'arrival_time')
+        saved = Passage.objects.values(*fields).get(pk=self.available.pk)
+
+        for field, data in cases:
+            with self.subTest(data=data):
+                self.assert_rejected(self.patch(data), field)
+
+        self.assertEqual(Passage.objects.values(*fields).get(pk=self.available.pk), saved)
+
+    def test_full_update_rejects_invalid_payload(self):
+        data = {**self.payload(self.vessel), 'destination': self.origin.id}
+        response = self.client.put(self.detail_url(self.available), data, format='json')
+        self.assert_rejected(response, 'destination')
+
+    def test_valid_changes_are_accepted(self):
+        self.assertEqual(self.create().status_code, status.HTTP_201_CREATED)
+
+        arrival = self.available.arrival_time + timedelta(hours=1)
+        response = self.patch({'arrival_time': arrival.isoformat()})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
