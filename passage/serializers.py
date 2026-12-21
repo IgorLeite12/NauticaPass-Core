@@ -18,6 +18,21 @@ class PassageSerializer(serializers.ModelSerializer):
                   'price',
                   'available_seats',
                   'vessel']
+        # Sem horário, o model gravaria "agora" (ou nulo) e furaria a regra
+        extra_kwargs = {
+            'departure_time': {'required': True, 'allow_null': False},
+            'arrival_time': {'required': True, 'allow_null': False},
+        }
+
+    def validate(self, data):
+        """O DRF não chama Model.clean(): aplica as regras aqui."""
+        # No PATCH, os campos não enviados vêm da passagem salva
+        fields = ('origin', 'destination', 'departure_time', 'arrival_time')
+        Passage(**{
+            field: data.get(field, getattr(self.instance, field, None))
+            for field in fields
+        }).clean()  # o DRF converte o erro em 400, por campo
+        return data
 
     def validate_vessel(self, value):
         """Ensure the user owns the vessel when creating a passage"""

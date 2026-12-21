@@ -549,3 +549,61 @@ class TicketStatusTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.passage.refresh_from_db()
         self.assertEqual(self.passage.available_seats, 100)
+
+
+class TicketValidationTests(APITestCase):
+    """Payloads inválidos na compra respondem 400 e não gravam ticket."""
+
+    def setUp(self):
+        self.user = Account.objects.create_user(
+            username='passenger', email='passenger@test.com',
+            password='testpass123', cpf='55555555555'
+        )
+        vessel = Vessel.objects.create(name_vessel='Navio', owner=self.user, capacity=10)
+        departure = timezone.now() + timedelta(days=30)
+        self.passage = Passage.objects.create(
+            vessel=vessel,
+            origin=City.objects.create(name='Belém'),
+            destination=City.objects.create(name='Soure'),
+            departure_time=departure,
+            arrival_time=departure + timedelta(hours=3),
+            price=50,
+        )
+        response = self.client.post(
+            reverse('token_obtain_pair'),
+            {'username': 'passenger', 'password': 'testpass123'},
+            format='json',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+
+    def buy(self, **data):
+        data.setdefault('passage', self.passage.id)
+        return self.client.post(reverse('ticket-list'), data, format='json')
+
+    def test_rejects_invalid_payment_data(self):
+        cases = [
+            ('subtype_card', {'payment_method': 'cartao'}),
+            ('subtype_card', {'payment_method': 'cartao', 'subtype_card': ''}),
+            ('subtype_card', {'payment_method': 'cartao', 'subtype_card': 'vale'}),
+            ('subtype_card', {'payment_method': 'pix', 'subtype_card': 'credito'}),
+            ('subtype_card', {'payment_method': 'dinheiro', 'subtype_card': 'debito'}),
+            ('payment_method', {}),
+            ('payment_method', {'payment_method': 'boleto'}),
+        ]
+
+        for field, data in cases:
+            with self.subTest(data=data):
+                response = self.buy(**data)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(field, response.data)
+
+        self.assertFalse(Ticket.objects.exists())
+
+    def test_accepts_valid_payment_data(self):
+        for data in (
+            {'payment_method': 'pix'},
+            {'payment_method': 'dinheiro', 'subtype_card': ''},
+            {'payment_method': 'cartao', 'subtype_card': 'credito'},
+        ):
+            with self.subTest(data=data):
+                self.assertEqual(self.buy(**data).status_code, status.HTTP_201_CREATED)
