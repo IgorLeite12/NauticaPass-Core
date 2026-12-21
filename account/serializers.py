@@ -1,51 +1,44 @@
 from django.contrib.auth.hashers import make_password
 from rest_framework import serializers
+
 from account.models import Account
 
 
 class AccountSerializer(serializers.ModelSerializer):
     class Meta:
         model = Account
-        fields = ['id',
-                  'username',
-                  'name',
-                  'email',
-                  'phone',
-                  'cpf',
-                  'birth_date',
-                  'password']
+        fields = ["id", "username", "name", "email", "phone", "cpf", "birth_date", "password"]
         extra_kwargs = {
-            'password': {'write_only': True},
-            'cpf': {'required': False, 'allow_null': True, 'allow_blank': True},
+            "password": {"write_only": True},
+            "cpf": {"required": False, "allow_null": True, "allow_blank": True},
         }
 
     def validate(self, attrs):
-        if attrs.get('cpf') == '':
-            attrs['cpf'] = None
+        if attrs.get("cpf") == "":
+            attrs["cpf"] = None
         # phone é único: vazio precisa virar NULL para não colidir
-        if attrs.get('phone') == '':
-            attrs['phone'] = None
+        if attrs.get("phone") == "":
+            attrs["phone"] = None
         return attrs
 
     def create(self, validated_data):
         account = Account(
-            username=validated_data['username'],
-            name=validated_data.get('name', ''),
-            email=validated_data['email'],
-            birth_date=validated_data.get('birth_date'),
-            cpf=validated_data.get('cpf', None),
-            phone=validated_data.get('phone'),
+            username=validated_data["username"],
+            name=validated_data.get("name", ""),
+            email=validated_data["email"],
+            birth_date=validated_data.get("birth_date"),
+            cpf=validated_data.get("cpf", None),
+            phone=validated_data.get("phone"),
         )
-        account.set_password(validated_data['password'])
+        account.set_password(validated_data["password"])
         account.save()
         return account
 
     def update(self, instance, validated_data):
-        if 'password' in validated_data:
-            validated_data['password'] = make_password(validated_data['password'])
+        if "password" in validated_data:
+            validated_data["password"] = make_password(validated_data["password"])
         return super().update(instance, validated_data)
-    
-    
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get("request")

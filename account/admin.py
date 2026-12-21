@@ -1,11 +1,8 @@
-from django.contrib import admin
-from passage.models import Passage
-
-
 # @admin.register(Passage)
 # class PassageAdmin(admin.ModelAdmin):
 #     list_display = (
-#     'id_vessel', 'origin', 'destination', 'value', 'capacity', 'travel_date', 'departure_time', 'arrival_date',
+#     'id_vessel', 'origin', 'destination', 'value', 'capacity',
+#     'travel_date', 'departure_time', 'arrival_date',
 #     'arrival_time')
 
 #     # Filtros

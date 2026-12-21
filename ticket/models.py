@@ -1,13 +1,13 @@
-from django.db import models
-from core.models import BaseModel
-from passage.models import Passage
-from account.models import Account
-from django.db import models
+import secrets
+import string
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-import string
-import secrets
+from django.db import models
 
+from account.models import Account
+from core.models import BaseModel
+from passage.models import Passage
 
 
 class StatusTicket(models.TextChoices):
@@ -29,7 +29,7 @@ class TicketQuerySet(models.QuerySet):
 def generate_ticket_code():
     """Generate a unique 8-character alphanumeric ticket code (market standard)"""
     characters = string.ascii_uppercase + string.digits
-    return ''.join(secrets.choice(characters) for _ in range(8))
+    return "".join(secrets.choice(characters) for _ in range(8))
 
 
 class Ticket(BaseModel):
@@ -63,12 +63,10 @@ class Ticket(BaseModel):
         unique=True,
         editable=False,
         default=generate_ticket_code,
-        help_text="Código único de 8 caracteres para consulta da passagem"
+        help_text="Código único de 8 caracteres para consulta da passagem",
     )
 
-    purchase_datetime = models.DateTimeField(
-        auto_now_add=True
-    )
+    purchase_datetime = models.DateTimeField(auto_now_add=True)
 
     payment_method = models.CharField(
         max_length=10,
@@ -80,20 +78,20 @@ class Ticket(BaseModel):
         choices=FORM_OF_PAYMENT_CARD,
         blank=True,
     )
-    
+
     price_paid = models.DecimalField(
-    max_digits=10,
-    decimal_places=2,
-    null=True,
-    default=0.0,
-    validators=[MinValueValidator(0.01)]
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        default=0.0,
+        validators=[MinValueValidator(0.01)],
     )
-    
+
     status = models.CharField(
-    max_length=20,
-    choices=StatusTicket.choices,
-    default=StatusTicket.RESERVED,
-)
+        max_length=20,
+        choices=StatusTicket.choices,
+        default=StatusTicket.RESERVED,
+    )
 
     objects = TicketQuerySet.as_manager()
 
@@ -116,16 +114,14 @@ class Ticket(BaseModel):
         super().clean()
 
         if self.payment_method == "cartao" and not self.subtype_card:
-            raise ValidationError({
-                "subtype_card": "Informe crédito ou débito para pagamentos com cartão."
-            })
+            raise ValidationError(
+                {"subtype_card": "Informe crédito ou débito para pagamentos com cartão."}
+            )
 
         if self.payment_method != "cartao" and self.subtype_card:
-            raise ValidationError({
-                "subtype_card": "O subtipo só deve ser informado para pagamentos com cartão."
-            })
-
+            raise ValidationError(
+                {"subtype_card": "O subtipo só deve ser informado para pagamentos com cartão."}
+            )
 
     def __str__(self):
         return f"Ticket {self.ticket_code} - {self.account} - {self.passage}"
-

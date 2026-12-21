@@ -1,0 +1,36 @@
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["*/migrations/*", "*.md"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # estilo (pycodestyle)
+    "F",       # erros e código morto (pyflakes)
+    "I",       # ordem dos imports (isort)
+    "N",       # nomenclatura (PEP 8)
+    "UP",      # sintaxe moderna do Python
+    "B",       # bugs comuns (bugbear)
+    "C4",      # comprehensions
+    "SIM",     # simplificações
+    "DJ",      # boas práticas de Django
+    "S",       # segurança (bandit)
+    "T20",     # print esquecido
+    "RUF",     # regras do próprio Ruff
+]
+ignore = [
+    # Atributos de classe como `fields = [...]` são o padrão do Django e do DRF
+    "RUF012",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Testes usam senhas fixas de propósito
+"**/tests.py" = ["S105", "S106"]
+# Comandos de terminal escrevem na saída
+"**/management/commands/*.py" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["account", "core", "passage", "ticket", "vessel"]
+
+[tool.ruff.format]
+quote-style = "double"

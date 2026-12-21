@@ -1,8 +1,8 @@
+from django.core.validators import MinValueValidator
 from django.db import models
+
 from account.models import Account
 from core.models import BaseModel
-from django.core.validators import MinValueValidator
-
 
 
 class Vessel(BaseModel):
@@ -10,28 +10,21 @@ class Vessel(BaseModel):
         max_length=50,
     )
 
-    owner = models.ForeignKey(
-        Account,
-        on_delete=models.PROTECT,
-        related_name='vessels'
-    )
+    owner = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="vessels")
 
-    capacity = models.PositiveIntegerField(
-        validators=[MinValueValidator(1)]
-    )
-    
+    capacity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+
     NAVIGATION_TYPE_CHOICES = [
-        ('barco', 'Barco'),
-        ('ajato', 'Ajato'),
-        ('balsa', 'Balsa'),
-        ('ferry_boat', 'Ferry boat'),
+        ("barco", "Barco"),
+        ("ajato", "Ajato"),
+        ("balsa", "Balsa"),
+        ("ferry_boat", "Ferry boat"),
     ]
-    
-    navigation_type = models.CharField(
-        max_length=50,
-        choices=NAVIGATION_TYPE_CHOICES,
-        blank=True
-    )
-    
+
+    navigation_type = models.CharField(max_length=50, choices=NAVIGATION_TYPE_CHOICES, blank=True)
+
     def __str__(self):
-        return f"Vessel: {self.name_vessel} - Owner: {self.owner} - Navigation Type: {self.navigation_type} - Capacity: {self.capacity}"
+        return (
+            f"Vessel: {self.name_vessel} - Owner: {self.owner} - "
+            f"Navigation Type: {self.navigation_type} - Capacity: {self.capacity}"
+        )

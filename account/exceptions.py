@@ -1,5 +1,5 @@
 from rest_framework import status
-from rest_framework.exceptions import APIException, NotFound, ValidationError
+from rest_framework.exceptions import APIException
 
 from account import messages
 
