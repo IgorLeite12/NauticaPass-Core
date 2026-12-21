@@ -1,23 +1,25 @@
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.filters import OrderingFilter
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
+
+from core.permissions import IsOwnerOrReadOnly
+
+from .filter import AccountFilter
 from .models import Account
 from .serializers import AccountSerializer
-from .filter import AccountFilter
-from rest_framework.permissions import AllowAny, IsAuthenticated
-from core.permissions import IsOwnerOrReadOnly
+
 
 class AccountViewSet(viewsets.ModelViewSet):
     queryset = Account.objects.all()
     serializer_class = AccountSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     filterset_class = AccountFilter
-    ordering_fields = ['name', 'email', 'cpf']
+    ordering_fields = ["name", "email", "cpf"]
 
     def get_queryset(self):
         # Administradores veem todas as contas; os demais, apenas a própria
-        queryset = super().get_queryset().order_by('id')
+        queryset = super().get_queryset().order_by("id")
         user = self.request.user
         if user.is_staff:
             return queryset

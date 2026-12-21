@@ -1,4 +1,5 @@
 from rest_framework import permissions
+
 from account.models import Account
 
 
@@ -25,15 +26,15 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
 
         # Write permissions are only allowed to the owner
         # Check if the object has an 'owner' field pointing to Account
-        if hasattr(obj, 'owner'):
+        if hasattr(obj, "owner"):
             return obj.owner == request.user
 
         # Check for 'account' field (used by Ticket)
-        if hasattr(obj, 'account'):
+        if hasattr(obj, "account"):
             return obj.account == request.user
 
         # Check for 'vessel' field (used by Passage - check vessel owner)
-        if hasattr(obj, 'vessel'):
+        if hasattr(obj, "vessel"):
             vessel_owner = obj.vessel.owner
             return vessel_owner == request.user
 
@@ -49,15 +50,15 @@ class IsOwnerOnly(permissions.BasePermission):
 
     def has_object_permission(self, request, view, obj):
         # Check if the object has an 'owner' field pointing to Account
-        if hasattr(obj, 'owner'):
+        if hasattr(obj, "owner"):
             return obj.owner == request.user
 
         # Check for 'account' field (used by Ticket)
-        if hasattr(obj, 'account'):
+        if hasattr(obj, "account"):
             return obj.account == request.user
 
         # Check for 'vessel' field (used by Passage - check vessel owner)
-        if hasattr(obj, 'vessel'):
+        if hasattr(obj, "vessel"):
             vessel_owner = obj.vessel.owner
             return vessel_owner == request.user
 
@@ -66,8 +67,8 @@ class IsOwnerOnly(permissions.BasePermission):
     def has_permission(self, request, view):
         # Require authentication for all operations
         return request.user and request.user.is_authenticated
-    
-    
+
+
 class PublicReadOnly(permissions.BasePermission):
     """
     Permite leitura (GET, HEAD, OPTIONS) para qualquer pessoa (logada ou não).
@@ -75,7 +76,4 @@ class PublicReadOnly(permissions.BasePermission):
     """
 
     def has_permission(self, request, view):
-        if request.method in permissions.SAFE_METHODS:
-            return True
-        return False
-
+        return request.method in permissions.SAFE_METHODS

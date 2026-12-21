@@ -83,3 +83,20 @@ python manage.py populate_cities
 - **Banco de dados:** PostgreSQL
 - Este projeto apresenta as funcionalidades básicas de gerenciamento de usuários, embarcações, passagens e tickets, além de rotas para integração com outros sistemas.
 
+
+---
+
+## Qualidade de código
+
+O lint e a formatação usam o [Ruff](https://docs.astral.sh/ruff/) (configuração em `pyproject.toml`).
+
+```bash
+pip install -r requirements-dev.txt
+pre-commit install          # roda o lint a cada commit
+
+ruff check .                # lint
+ruff check . --fix          # lint com correções automáticas
+ruff format .               # formatação
+```
+
+O CI (`.github/workflows/ci.yml`) repete o lint e roda os testes em PostgreSQL 17.
