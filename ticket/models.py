@@ -1,8 +1,5 @@
-import string
-import random
 from django.db import models
-from django.conf import settings
-from user.models import User
+from core.models import BaseModel
 from passage.models import Passage
 from account.models import Account
 from django.db import models

@@ -3,7 +3,6 @@ from django.utils import timezone
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
 from passage.models import Passage, City
-from .permissions import IsProprietarioOrReadOnly
 from .serializers import PassageSerializer, CitySerializer
 from rest_framework import viewsets
 from django_filters.rest_framework import DjangoFilterBackend
@@ -44,5 +43,3 @@ class PassageViewSet(viewsets.ModelViewSet):
 class CityListView(ListAPIView):
     queryset = City.objects.all()
     serializer_class = CitySerializer
-    pagination_class = None
-    permission_classes = [AllowAny]

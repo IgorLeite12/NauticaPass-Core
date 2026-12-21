@@ -1,8 +1,6 @@
 from django.contrib.auth.hashers import make_password
 from rest_framework import serializers
-from user.models import User
-from django.contrib.auth.models import Group
-
+from account.models import Account
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -13,12 +11,11 @@ class AccountSerializer(serializers.ModelSerializer):
                   'name',
                   'email',
                   'phone',
-                  'nationality_type',
                   'cpf',
                   'birth_date',
                   'password']
         extra_kwargs = {
-            'password': {'write_only': True, 'required': False},
+            'password': {'write_only': True},
             'cpf': {'required': False, 'allow_null': True, 'allow_blank': True},
         }
 
